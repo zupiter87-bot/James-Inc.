@@ -11,28 +11,27 @@
 <meta name="apple-mobile-web-app-title" content="STAR 랜덤디펜스">
 <link rel="icon" href="data:,">
 <script>
-/* 테스트 소리: 잠긴 소리 파일을 이 기기에서만 풀어 쓴다. 켜지 않으면 아무것도 받지 않는다 */
-window.SK=(()=>{const C={"s":"402afbef5fc56dc5","i":1000000},DIR='assets/snd/',OFF='star_snd_off',U=crypto&&crypto.subtle,T=s=>new TextEncoder().encode(s),X=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
- let on=false,B=null,q=[],g=null,busy=false,saved=true,off=false;try{off=localStorage.getItem(OFF)==='1'}catch(e){}
- const vo={},net=()=>Object.assign(new Error('net'),{net:1});
- const db=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open('star-sound',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const d=r.result,t=d.transaction('k',m),x=f(t.objectStore('k'));t.oncomplete=()=>{d.close();ok(x&&x.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}});
- const bits=async(pw,salt,n)=>U.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:n},await U.importKey('raw',pw,'PBKDF2',false,['deriveBits']),384);
- const key=async b=>({k:await U.importKey('raw',b.slice(0,32),'AES-CBC',false,['decrypt']),iv:new Uint8Array(b.slice(32)),s:C.s});
- const get=async(f,o)=>{let r;try{r=await fetch(DIR+f,o);if(!r.ok)throw 0;return await r.arrayBuffer()}catch(e){throw net()}};
- const dec=(k,b)=>U.decrypt({name:'AES-CBC',iv:k.iv},k.k,b);
- const list=async k=>JSON.parse(new TextDecoder().decode(await dec(k,await get('keys.enc',{cache:'no-cache'})))).f;
+/* 소리: 잠긴 소리 파일을 페이지가 스스로 풀어 쓴다. 기본은 켜짐이고, 끄면 아무것도 받지 않는다 */
+window.SK=(()=>{const C={"k":"41aee1863f24da8e448c3dd6f8d904b9ed350b8c84365a58c04d570cafb7b822","iv":"52a4ea2c773a53613c896f85fbb5e26c"},DIR='assets/snd/',OFF='star_snd_off2',U=window.crypto&&crypto.subtle,can=!!U&&typeof DecompressionStream==='function',T=s=>new TextEncoder().encode(s),X=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+ let on=false,off=false,B=null,q=[],g=null,run=0;try{off=localStorage.getItem(OFF)==='1'}catch(e){}
+ /* 전 판이 이 기기에 남긴 끔 값과 열쇠는 쓰지 않고 치운다 */
+ try{localStorage.removeItem('star_snd_off')}catch(e){}try{indexedDB.deleteDatabase('star-sound')}catch(e){}
+ const vo={},warm={};
+ const aes=(k,iv,b)=>U.importKey('raw',k,'AES-CBC',false,['decrypt']).then(x=>U.decrypt({name:'AES-CBC',iv},x,b));
+ const get=async(f,o)=>{const r=await fetch(DIR+f,o);if(!r.ok)throw new Error('받지 못함 '+f);return r.arrayBuffer()};
+ const list=async()=>JSON.parse(new TextDecoder().decode(await aes(X(C.k),X(C.iv),await get('keys.enc',{cache:'no-cache'})))).f;
  async function open(n){const e=B&&B[n];if(!e)throw new Error('없음 '+n);const b=await get(e[0]);
-  const p=await dec(await key(await bits(T(e[1]),new Uint8Array(b,8,8),1)),new Uint8Array(b,16)),h=new Uint8Array(await U.digest('SHA-256',p));
+  const m=new Uint8Array(await U.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(b,8,8),iterations:1},await U.importKey('raw',T(e[1]),'PBKDF2',false,['deriveBits']),384));
+  const p=await aes(m.slice(0,32),m.slice(32),new Uint8Array(b,16)),h=new Uint8Array(await U.digest('SHA-256',p));
   if(!X(e[2]).every((v,i)=>v===h[i]))throw new Error('깨짐 '+n);
   return new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
  const url=async(n,type)=>URL.createObjectURL(new Blob([await open(n)],{type}));
- function turn(l){B=l;on=true;off=false;try{localStorage.removeItem(OFF)}catch(e){}const w=q;q=[];w.forEach(f=>{try{f()}catch(e){}});for(const n in l)if(n.slice(0,3)==='vo/'&&!vo[n.slice(3)])url(n,'audio/mpeg').then(u=>{vo[n.slice(3)]=u},()=>{})}
- async function unlock(pw){const k=await key(await bits(T(pw.toLowerCase().replace(/[^a-z0-9]/g,'')),X(C.s),C.i)),l=await list(k);
-  try{await db('readwrite',s=>s.put(k,'k'));saved=true}catch(e){saved=false}turn(l)}
- /* 저장해 둔 열쇠로 다시 켠다. 비밀번호가 바뀌었으면 지우고 다시 묻는다 */
- async function again(){let k;try{k=await db('readonly',s=>s.get('k'))}catch(e){}if(!k||k.s!==C.s)return false;
-  for(let i=0;;i++)try{turn(await list(k));return true}catch(e){if(!e.net){try{await db('readwrite',s=>s.delete('k'))}catch(x){}return false}if(i>=2)throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}
- if(U&&!off){busy=true;again().catch(()=>{}).then(()=>{busy=false;paint()})}
+ function turn(l){B=l;on=true;const w=q;q=[];w.forEach(f=>{try{f()}catch(e){}});for(const n in l)if(n.slice(0,3)==='vo/'&&!vo[n.slice(3)])url(n,'audio/mpeg').then(u=>{vo[n.slice(3)]=u},()=>{})}
+ /* 연결이 끊겨 목록을 못 받으면 간격을 늘려 가며 다시 받는다 */
+ async function start(){if(!can||on||off)return;if(B)return turn(B);const me=++run;for(let i=0;me===run&&!off;i++)try{const l=await list();if(me===run&&!off)turn(l);return}catch(e){await new Promise(r=>setTimeout(r,Math.min(15000,1500*(i+1))))}}
+ start();
+ /* 첫 화면이 뜬 뒤, 첫 누름에 쓸 효과음 묶음을 미리 풀어 둔다 */
+ const wt=setInterval(()=>{if(!window.__starUp||!on)return;clearInterval(wt);for(const n of['jp4-177','sfx9-184'])if(B[n]&&!warm[n]){warm[n]=url(n,'text/javascript');warm[n].catch(()=>{})}},300);
 
  /* 영상 소리: 소리 없는 영상에 맞춰 따로 튼다 */
  let cx=null,cur=null;const bufs=new Map(),log=[];
@@ -48,27 +47,23 @@ window.SK=(()=>{const C={"s":"402afbef5fc56dc5","i":1000000},DIR='assets/snd/',O
   if(cur&&cur.n===n&&cur.r===r){const x=Math.abs(cur.at+(c.currentTime-cur.t)*r-at);if(x<.05){cur.m=0;return}if(x<.25&&!cur.m){cur.m=1;return}}stop();if(at>=p.b.duration)return;
   const s=c.createBufferSource(),a=c.createGain();s.buffer=p.b;s.playbackRate.value=r;a.gain.value=v.volume;s.connect(a).connect(c.destination);s.start(0,Math.max(0,at));cur={n,s,g:a,r,at,t:c.currentTime};log.push([n,+at.toFixed(3)]);if(log.length>60)log.shift()}
  for(const t of['playing','pause','waiting','seeking','seeked','ended','emptied','ratechange','volumechange','timeupdate'])document.addEventListener(t,e=>{const v=e.target;if(v&&v.tagName==='VIDEO'&&v.closest('#epCine'))sync(v)},true);
- document.addEventListener('pointerdown',()=>{if(on){const c=ctx();if(c.state!=='running')c.resume().catch(()=>{})}},true);
+ /* 첫 누름에 소리 장치를 켠다. 브라우저마다 인정하는 누름이 달라 셋 다 듣는다 */
+ const wake=()=>{if(off||!can)return;try{const c=ctx();if(c.state!=='running')c.resume().catch(()=>{});if(api.gac)api.gac()}catch(e){}};
+ for(const t of['pointerdown','touchend','click'])document.addEventListener(t,wake,true);
  /* 영상을 시작하기 전에 소리를 최대 3초까지 기다린다. 꺼져 있으면 바로 시작한다 */
  function hold(v,f){const p=!v.muted&&pre(v.src);if(!p||p.b)return f();let d=0;const go=()=>{if(!d){d=1;f()}};p.then(go,go);setTimeout(go,3000)}
 
- /* 설정 화면 */
- const el=i=>document.getElementById(i),BT='class="mbtn" style="height:44px;font-size:14px;margin:0;flex:none;width:76px"',IN='flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:12px;border:1px solid #39405A;background:#0F121A;color:#F2F4F8;padding:0 12px;font:16px \'Noto Sans KR\',sans-serif;user-select:text;-webkit-user-select:text';
- const inner=()=>'<div style="display:flex;gap:8px;align-items:center;font-size:14px;color:#C9CED8">'+(!U||typeof DecompressionStream!=='function'?'<span style="flex:1">테스트 소리</span><span>이 브라우저에서는 켤 수 없어요</span>':busy?'<span style="flex:1">테스트 소리</span><span>확인 중</span>':on||off?'<span style="flex:1">테스트 소리 '+(on?'켜짐':'꺼짐')+'</span><button type="button" id="skBt" '+BT+'>'+(on?'끄기':'켜기')+'</button>':'<input id="skPw" type="text" aria-label="테스트 소리 비밀번호" placeholder="테스트 소리 비밀번호" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" style="'+IN+'"><button type="button" id="skBt" '+BT+'>켜기</button>')+'</div><small id="skMsg" role="status" style="display:block;font-size:12px;color:#FFC83D"></small>';
- const html=()=>'<div id="skBox" style="flex:none;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:14px;background:#151922;border:1px solid #2A3040">'+inner()+'</div>';
- function paint(m){const b=el('skBox');if(!b)return;b.innerHTML=inner();if(m)el('skMsg').textContent=m;wire()}
- async function act(){if(busy)return;const i=el('skPw'),b=el('skBt'),m=el('skMsg');if(g)g.ac();
-  if(on){on=false;off=true;try{localStorage.setItem(OFF,'1')}catch(e){}stop();if(g)g.set(false);return paint()}
-  if(i&&!i.value.trim()){m.textContent='비밀번호를 넣어 주세요';return}
-  busy=true;b.disabled=true;m.textContent='확인 중';let t='';
-  try{if(i)await unlock(i.value);else if(B)turn(B);else if(!await again()){off=false;try{localStorage.removeItem(OFF)}catch(e){}t='비밀번호를 다시 넣어 주세요'}
-   if(on){if(g)g.set(true);t=saved?'':'이번에만 켜졌어요. 저장은 안 됐어요'}}
-  catch(e){t=e.net?'연결을 확인해 주세요':'비밀번호가 달라요'}busy=false;paint(t)}
- function wire(){const b=el('skBt'),i=el('skPw');if(b)b.onclick=act;if(i)i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();act()}}}
- return{get on(){return on},get off(){return off},vo,log,
+ /* 설정 화면: 켜기와 끄기만 */
+ const el=i=>document.getElementById(i);
+ const inner=()=>'<div style="display:flex;gap:8px;align-items:center;font-size:14px;color:#C9CED8">'+(!can?'<span style="flex:1">소리</span><span>이 브라우저에서는 켤 수 없어요</span>':'<span style="flex:1">소리 '+(off?'꺼짐':'켜짐')+'</span><button type="button" id="skBt" class="mbtn" style="height:44px;font-size:14px;margin:0;flex:none;width:76px">'+(off?'켜기':'끄기')+'</button>')+'</div>';
+ const html=()=>'<div id="skBox" style="flex:none;padding:10px 12px;border-radius:14px;background:#151922;border:1px solid #2A3040">'+inner()+'</div>';
+ function act(){off=!off;try{off?localStorage.setItem(OFF,'1'):localStorage.removeItem(OFF)}catch(e){}
+  if(off){on=false;stop()}else{wake();start()}if(g)g.set(!off);const b=el('skBox');if(b){b.innerHTML=inner();wire()}}
+ function wire(){const b=el('skBt');if(b)b.onclick=act}
+ const api={get on(){return on},get off(){return off},vo,log,gac:null,
   when(f){on?f():q.push(f)},
-  src(e,n){url(n,'text/javascript').then(u=>{e.addEventListener('load',()=>URL.revokeObjectURL(u));e.src=u},()=>{if(e.onerror)e.onerror()})},
-  pre,hold,html,bind(x){g=x;wire()}}})();
+  src(e,n){const w=warm[n];delete warm[n];(w?w.catch(()=>url(n,'text/javascript')):url(n,'text/javascript')).then(u=>{e.addEventListener('load',()=>URL.revokeObjectURL(u));e.src=u},()=>{if(e.onerror)e.onerror()})},
+  pre,hold,html,bind(x){g=x;wire()}};return api})();
 </script><meta name="robots" content="noindex"><title>STAR 랜덤디펜스 v2.54 · 클로즈테스트용</title><link rel="preload" as="script" href="assets/pack/g00-c5ab5a37d0.js"><link rel="preload" as="script" href="assets/pack/g01-e6fee66442.js"><link rel="preload" as="script" href="assets/pack/g02-7da24c16e3.js"><link rel="preload" as="script" href="assets/pack/g03-23a3e23b0d.js"><link rel="preload" as="script" href="assets/pack/g04-70fba953fc.js"><link rel="preload" as="script" href="assets/pack/g05-2775603dea.js"><link rel="preload" as="script" href="assets/pack/g06-9b37db54e9.js">
 <style>/* 원본 v2.54의 글꼴. 게임 안의 파일을 쓴다. 조건: assets/fonts의 OFL 파일 */@font-face{font-family:'Michroma';font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/Michroma-Regular.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:800;font-display:swap;src:url(assets/fonts/GothicA1-ExtraBold.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:900;font-display:swap;src:url(assets/fonts/GothicA1-Black.woff) format('woff')}@font-face{font-family:'Saira';font-style:normal;font-weight:400 800;font-display:swap;src:url(assets/fonts/Saira-wdth-wght.woff) format('woff')}@font-face{font-family:'Noto Sans KR';font-style:normal;font-weight:300 700;font-display:swap;src:url(assets/fonts/NotoSansKR-wght.woff) format('woff')}</style>
 <style>
@@ -2794,7 +2789,7 @@ function bannerNow(t,col,s){{const b=$('banner');if(b&&b.style)b.style.top=STAGE
 // ---- 사운드
 let AC=null,lastHitSnd=0,lastShot=0;
 let SFXG=null,BGMG=null;const OPT=()=>{META.opt=META.opt||{vs:.8,vm:.45,vib:1,lite:0};return META.opt};
-function ac(){try{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();SFXG=AC.createGain();SFXG.gain.value=OPT().vs;SFXG.connect(AC.destination);BGMG=AC.createGain();BGMG.gain.value=OPT().vm*.5;BGMG.connect(AC.destination)}if(AC.state==='suspended')AC.resume();return AC}catch(e){return null}}
+SK.gac=()=>ac();function ac(){try{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();SFXG=AC.createGain();SFXG.gain.value=OPT().vs;SFXG.connect(AC.destination);BGMG=AC.createGain();BGMG.gain.value=OPT().vm*.5;BGMG.connect(AC.destination)}if(AC.state==='suspended')AC.resume();return AC}catch(e){return null}}
 function vib(p){try{if(OPT().vib&&navigator.vibrate)navigator.vibrate(p)}catch(e){}}
 // ── 절차적 BGM: 일반 / 보스 / 공성전 / 타이틀 ──
 const BGM={mode:null,next:0,step:0,iv:null};
