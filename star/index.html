@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="STAR 랜덤디펜스">
 <link rel="icon" href="data:,">
-<meta name="robots" content="noindex"><title>STAR 랜덤디펜스 v2.54 · 클로즈테스트용</title><link rel="preload" as="script" href="assets/pack/g00-c5ab5a37d0.js"><link rel="preload" as="script" href="assets/pack/g01-e6fee66442.js"><link rel="preload" as="script" href="assets/pack/g02-7da24c16e3.js"><link rel="preload" as="script" href="assets/pack/g03-23a3e23b0d.js"><link rel="preload" as="script" href="assets/pack/g04-70fba953fc.js"><link rel="preload" as="script" href="assets/pack/g05-2775603dea.js"><link rel="preload" as="script" href="assets/pack/g06-9b37db54e9.js">
+<meta name="robots" content="noindex"><meta name="color-scheme" content="dark"><title>STAR 랜덤디펜스 v2.54 · 클로즈테스트용</title><link rel="preload" as="script" href="assets/pack/g00-c5ab5a37d0.js"><link rel="preload" as="script" href="assets/pack/g01-e6fee66442.js"><link rel="preload" as="script" href="assets/pack/g02-7da24c16e3.js"><link rel="preload" as="script" href="assets/pack/g03-23a3e23b0d.js"><link rel="preload" as="script" href="assets/pack/g04-70fba953fc.js"><link rel="preload" as="script" href="assets/pack/g05-2775603dea.js"><link rel="preload" as="script" href="assets/pack/g06-9b37db54e9.js">
 <style>/* 원본 v2.54의 글꼴. 게임 안의 파일을 쓴다. 조건: assets/fonts의 OFL 파일 */@font-face{font-family:'Michroma';font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/Michroma-Regular.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:800;font-display:swap;src:url(assets/fonts/GothicA1-ExtraBold.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:900;font-display:swap;src:url(assets/fonts/GothicA1-Black.woff) format('woff')}@font-face{font-family:'Saira';font-style:normal;font-weight:400 800;font-display:swap;src:url(assets/fonts/Saira-wdth-wght.woff) format('woff')}@font-face{font-family:'Noto Sans KR';font-style:normal;font-weight:300 700;font-display:swap;src:url(assets/fonts/NotoSansKR-wght.woff) format('woff')}</style>
 <style>
 /* VOICE: 조용한 UI, 시끄러운 전투
@@ -2541,7 +2541,7 @@ const bossMul=w=>w>=50?2.95:w===45?4.87:w===40?8.6:w===35?10.5:w>=25?24:25;
 const waveTypes=w=>Object.keys(ET).filter(k=>ET[k].from<=w&&(!ET[k].st||ET[k].st===STAGE));
 
 const $=id=>document.getElementById(id);
-const cv=$('cv');let ctx=cv.getContext('2d');ctx.scale(2,2);
+const cv=$('cv');let ctx=cv.getContext('2d');const CTX0=ctx;ctx.scale(2,2);
 let S,mapSel=null;
 // ---- 메타 진행: 플라즈마 · 소환사 강화 · 기록 ----
 const MKEY='dev178_rdp_meta_v6';
@@ -3320,7 +3320,7 @@ function skill(u,T,x,y,e,base){if(T.t===KP)base*=.04;// 국가권력급: 화려�
 
 // ---- 루프
 let last=performance.now(),now0=0;
-function frame(now){let rdt=Math.min(.05,(now-last)/1000);last=now;now0=now/1000;/* 시작 영상이 화면을 다 덮는 동안에는 뒤 화면을 그리지 않음(1080p 영상이 끊기던 원인) */if(S.paused||(window.CINE_ON&&S.phase==='ready')||(window.ORB&&ORB.idleSkip(now))){requestAnimationFrame(frame);return}
+function frame(now){let rdt=Math.min(.05,(now-last)/1000);last=now;now0=now/1000;/* 시작 영상이 화면을 다 덮는 동안에는 뒤 화면을 그리지 않음(1080p 영상이 끊기던 원인) */if(S.paused||(window.CINE_ON&&S.phase==='ready')||(window.ORB&&ORB.idleSkip(now))){requestAnimationFrame(frame);return}CTX0.setTransform(2,0,0,2,0,0);
  if(S.hold&&S.phase==='wave'&&STAGE===3){draw();hud();requestAnimationFrame(frame);return}
  S.shake=Math.max(0,S.shake-rdt*40);if(OPT().lite)S.shake=Math.min(S.shake,5);S.stopCd-=rdt;
  for(const n of S.nums){n.l-=rdt;if(!n.cb)n.y-=rdt*(n.uq?6:38);n.age=(n.age||0)+rdt}S.nums=S.nums.filter(n=>n.l>0);if(S.nums.length>40)S.nums=S.nums.filter((n,i)=>n.bh||n.sh||n.uq||i>=S.nums.length-40);
