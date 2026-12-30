@@ -9,7 +9,66 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="STAR 랜덤디펜스">
 <link rel="icon" href="data:,">
-<meta name="robots" content="noindex"><meta name="color-scheme" content="dark"><title>STAR 랜덤디펜스 v2.54 · 클로즈테스트용</title><link rel="preload" as="script" href="assets/pack/g00-c5ab5a37d0.js"><link rel="preload" as="script" href="assets/pack/g01-e6fee66442.js"><link rel="preload" as="script" href="assets/pack/g02-7da24c16e3.js"><link rel="preload" as="script" href="assets/pack/g03-23a3e23b0d.js"><link rel="preload" as="script" href="assets/pack/g04-70fba953fc.js"><link rel="preload" as="script" href="assets/pack/g05-2775603dea.js"><link rel="preload" as="script" href="assets/pack/g06-9b37db54e9.js">
+<script>
+/* 테스트 소리: 잠긴 소리 파일을 이 기기에서만 풀어 쓴다. 켜지 않으면 아무것도 받지 않는다 */
+window.SK=(()=>{const C={"s":"402afbef5fc56dc5","i":1000000},DIR='assets/snd/',OFF='star_snd_off',U=crypto&&crypto.subtle,T=s=>new TextEncoder().encode(s),X=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+ let on=false,B=null,q=[],g=null,busy=false,saved=true,off=false;try{off=localStorage.getItem(OFF)==='1'}catch(e){}
+ const vo={},net=()=>Object.assign(new Error('net'),{net:1});
+ const db=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open('star-sound',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const d=r.result,t=d.transaction('k',m),x=f(t.objectStore('k'));t.oncomplete=()=>{d.close();ok(x&&x.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}});
+ const bits=async(pw,salt,n)=>U.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:n},await U.importKey('raw',pw,'PBKDF2',false,['deriveBits']),384);
+ const key=async b=>({k:await U.importKey('raw',b.slice(0,32),'AES-CBC',false,['decrypt']),iv:new Uint8Array(b.slice(32)),s:C.s});
+ const get=async(f,o)=>{let r;try{r=await fetch(DIR+f,o);if(!r.ok)throw 0;return await r.arrayBuffer()}catch(e){throw net()}};
+ const dec=(k,b)=>U.decrypt({name:'AES-CBC',iv:k.iv},k.k,b);
+ const list=async k=>JSON.parse(new TextDecoder().decode(await dec(k,await get('keys.enc',{cache:'no-cache'})))).f;
+ async function open(n){const e=B&&B[n];if(!e)throw new Error('없음 '+n);const b=await get(e[0]);
+  const p=await dec(await key(await bits(T(e[1]),new Uint8Array(b,8,8),1)),new Uint8Array(b,16)),h=new Uint8Array(await U.digest('SHA-256',p));
+  if(!X(e[2]).every((v,i)=>v===h[i]))throw new Error('깨짐 '+n);
+  return new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
+ const url=async(n,type)=>URL.createObjectURL(new Blob([await open(n)],{type}));
+ function turn(l){B=l;on=true;off=false;try{localStorage.removeItem(OFF)}catch(e){}const w=q;q=[];w.forEach(f=>{try{f()}catch(e){}});for(const n in l)if(n.slice(0,3)==='vo/'&&!vo[n.slice(3)])url(n,'audio/mpeg').then(u=>{vo[n.slice(3)]=u},()=>{})}
+ async function unlock(pw){const k=await key(await bits(T(pw.toLowerCase().replace(/[^a-z0-9]/g,'')),X(C.s),C.i)),l=await list(k);
+  try{await db('readwrite',s=>s.put(k,'k'));saved=true}catch(e){saved=false}turn(l)}
+ /* 저장해 둔 열쇠로 다시 켠다. 비밀번호가 바뀌었으면 지우고 다시 묻는다 */
+ async function again(){let k;try{k=await db('readonly',s=>s.get('k'))}catch(e){}if(!k||k.s!==C.s)return false;
+  for(let i=0;;i++)try{turn(await list(k));return true}catch(e){if(!e.net){try{await db('readwrite',s=>s.delete('k'))}catch(x){}return false}if(i>=2)throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}
+ if(U&&!off){busy=true;again().catch(()=>{}).then(()=>{busy=false;paint()})}
+
+ /* 영상 소리: 소리 없는 영상에 맞춰 따로 튼다 */
+ let cx=null,cur=null;const bufs=new Map(),log=[];
+ const ctx=()=>{if(!cx)cx=new(window.AudioContext||window.webkitAudioContext)();return cx};
+ const name=u=>{const m=/assets\/([^?#]+)\.mp4/.exec(u||'');return m?'v/'+m[1]:''};
+ function pre(u){const n=name(u);if(!on||!B[n])return null;let p=bufs.get(n);if(!p){p=open(n).then(b=>ctx().decodeAudioData(b));p.catch(()=>bufs.delete(n));p.then(b=>{p.b=b},()=>{});bufs.set(n,p);while(bufs.size>3)bufs.delete(bufs.keys().next().value)}return p}
+ const stop=()=>{const c=cur;cur=null;if(c)try{c.g.gain.setTargetAtTime(0,cx.currentTime,.006);c.s.stop(cx.currentTime+.04)}catch(e){}};
+ function sync(v){const n=name(v.currentSrc||v.src);if(!on||!B[n]||!v.getAttribute('src')||v.muted||v.paused||v.ended||v.seeking||v.readyState<3)return stop();
+  const p=pre(v.currentSrc||v.src);if(!p.b){p.then(()=>sync(v),()=>{});return stop()}
+  const c=ctx();if(c.state!=='running'){c.resume().then(()=>sync(v),()=>{});return}
+  const lag=c.outputLatency||c.baseLatency||0,at=v.currentTime+lag,r=v.playbackRate;
+  /* 0.05초 넘게 어긋난 것이 이어지면 다시 맞춘다 */
+  if(cur&&cur.n===n&&cur.r===r){const x=Math.abs(cur.at+(c.currentTime-cur.t)*r-at);if(x<.05){cur.m=0;return}if(x<.25&&!cur.m){cur.m=1;return}}stop();if(at>=p.b.duration)return;
+  const s=c.createBufferSource(),a=c.createGain();s.buffer=p.b;s.playbackRate.value=r;a.gain.value=v.volume;s.connect(a).connect(c.destination);s.start(0,Math.max(0,at));cur={n,s,g:a,r,at,t:c.currentTime};log.push([n,+at.toFixed(3)]);if(log.length>60)log.shift()}
+ for(const t of['playing','pause','waiting','seeking','seeked','ended','emptied','ratechange','volumechange','timeupdate'])document.addEventListener(t,e=>{const v=e.target;if(v&&v.tagName==='VIDEO'&&v.closest('#epCine'))sync(v)},true);
+ document.addEventListener('pointerdown',()=>{if(on){const c=ctx();if(c.state!=='running')c.resume().catch(()=>{})}},true);
+ /* 영상을 시작하기 전에 소리를 최대 3초까지 기다린다. 꺼져 있으면 바로 시작한다 */
+ function hold(v,f){const p=!v.muted&&pre(v.src);if(!p||p.b)return f();let d=0;const go=()=>{if(!d){d=1;f()}};p.then(go,go);setTimeout(go,3000)}
+
+ /* 설정 화면 */
+ const el=i=>document.getElementById(i),BT='class="mbtn" style="height:44px;font-size:14px;margin:0;flex:none;width:76px"',IN='flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:12px;border:1px solid #39405A;background:#0F121A;color:#F2F4F8;padding:0 12px;font:16px \'Noto Sans KR\',sans-serif;user-select:text;-webkit-user-select:text';
+ const inner=()=>'<div style="display:flex;gap:8px;align-items:center;font-size:14px;color:#C9CED8">'+(!U||typeof DecompressionStream!=='function'?'<span style="flex:1">테스트 소리</span><span>이 브라우저에서는 켤 수 없어요</span>':busy?'<span style="flex:1">테스트 소리</span><span>확인 중</span>':on||off?'<span style="flex:1">테스트 소리 '+(on?'켜짐':'꺼짐')+'</span><button type="button" id="skBt" '+BT+'>'+(on?'끄기':'켜기')+'</button>':'<input id="skPw" type="text" aria-label="테스트 소리 비밀번호" placeholder="테스트 소리 비밀번호" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" style="'+IN+'"><button type="button" id="skBt" '+BT+'>켜기</button>')+'</div><small id="skMsg" role="status" style="display:block;font-size:12px;color:#FFC83D"></small>';
+ const html=()=>'<div id="skBox" style="flex:none;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:14px;background:#151922;border:1px solid #2A3040">'+inner()+'</div>';
+ function paint(m){const b=el('skBox');if(!b)return;b.innerHTML=inner();if(m)el('skMsg').textContent=m;wire()}
+ async function act(){if(busy)return;const i=el('skPw'),b=el('skBt'),m=el('skMsg');if(g)g.ac();
+  if(on){on=false;off=true;try{localStorage.setItem(OFF,'1')}catch(e){}stop();if(g)g.set(false);return paint()}
+  if(i&&!i.value.trim()){m.textContent='비밀번호를 넣어 주세요';return}
+  busy=true;b.disabled=true;m.textContent='확인 중';let t='';
+  try{if(i)await unlock(i.value);else if(B)turn(B);else if(!await again()){off=false;try{localStorage.removeItem(OFF)}catch(e){}t='비밀번호를 다시 넣어 주세요'}
+   if(on){if(g)g.set(true);t=saved?'':'이번에만 켜졌어요. 저장은 안 됐어요'}}
+  catch(e){t=e.net?'연결을 확인해 주세요':'비밀번호가 달라요'}busy=false;paint(t)}
+ function wire(){const b=el('skBt'),i=el('skPw');if(b)b.onclick=act;if(i)i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();act()}}}
+ return{get on(){return on},get off(){return off},vo,log,
+  when(f){on?f():q.push(f)},
+  src(e,n){url(n,'text/javascript').then(u=>{e.addEventListener('load',()=>URL.revokeObjectURL(u));e.src=u},()=>{if(e.onerror)e.onerror()})},
+  pre,hold,html,bind(x){g=x;wire()}}})();
+</script><meta name="robots" content="noindex"><meta name="color-scheme" content="dark"><title>STAR 랜덤디펜스 v2.54 · 클로즈테스트용</title><link rel="preload" as="script" href="assets/pack/g00-c5ab5a37d0.js"><link rel="preload" as="script" href="assets/pack/g01-e6fee66442.js"><link rel="preload" as="script" href="assets/pack/g02-7da24c16e3.js"><link rel="preload" as="script" href="assets/pack/g03-23a3e23b0d.js"><link rel="preload" as="script" href="assets/pack/g04-70fba953fc.js"><link rel="preload" as="script" href="assets/pack/g05-2775603dea.js"><link rel="preload" as="script" href="assets/pack/g06-9b37db54e9.js">
 <style>/* 원본 v2.54의 글꼴. 게임 안의 파일을 쓴다. 조건: assets/fonts의 OFL 파일 */@font-face{font-family:'Michroma';font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/Michroma-Regular.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:800;font-display:swap;src:url(assets/fonts/GothicA1-ExtraBold.woff) format('woff')}@font-face{font-family:'Gothic A1';font-style:normal;font-weight:900;font-display:swap;src:url(assets/fonts/GothicA1-Black.woff) format('woff')}@font-face{font-family:'Saira';font-style:normal;font-weight:400 800;font-display:swap;src:url(assets/fonts/Saira-wdth-wght.woff) format('woff')}@font-face{font-family:'Noto Sans KR';font-style:normal;font-weight:300 700;font-display:swap;src:url(assets/fonts/NotoSansKR-wght.woff) format('woff')}</style>
 <style>
 /* VOICE: 조용한 UI, 시끄러운 전투
@@ -2555,7 +2614,7 @@ const CBT=1,VER='2.54',CBT_FREE=0;if(CBT){META.s1=1;META.s2=1;META.s3=1;if(!META
 const saveMeta=()=>{try{localStorage.setItem(MKEY,JSON.stringify(META))}catch(e){}};
 const mlv=id=>META.up[id]||0;
 function reset(){reset0();S.hp=S.maxHp=20+mlv('hp')*2;S.gold+=mlv('gold')*25;if(STAGE===2)S.gold+=50;S.freeSum+=mlv('free');S.got=[0,0,0,0,0,0,0,0,0];S.earn=0;S.em=0;S.time=0;try{$('emN').textContent=0}catch(e){}if(isEP()&&window.EP)EP.reset();S._lg=S.gold}
-function reset0(){mapSel=null;S={gob:{lv:1,on:0},map:null,elite:null,gold:LV.startGold,hp:20,wave:0,phase:'ready',breakT:0,queue:[],spawnT:0,boss:false,enemies:[],units:[],proj:[],sel:null,speed:1,fx:[],nums:[],parts:[],shake:0,stop:0,stopCd:0,rerolls:2,aug:{},log:[],autoM:false,amT:0,done:[],seen:[],merges:0,mT:0,fl:null,sound:S?S.sound:true,freeSum:0,up:{H:0,M:0,B:0}}}
+function reset0(){mapSel=null;S={gob:{lv:1,on:0},map:null,elite:null,gold:LV.startGold,hp:20,wave:0,phase:'ready',breakT:0,queue:[],spawnT:0,boss:false,enemies:[],units:[],proj:[],sel:null,speed:1,fx:[],nums:[],parts:[],shake:0,stop:0,stopCd:0,rerolls:2,aug:{},log:[],autoM:false,amT:0,done:[],seen:[],merges:0,mT:0,fl:null,sound:S?S.sound:!SK.off,freeSum:0,up:{H:0,M:0,B:0}}}
 reset();
 const lv=id=>S.aug[id]||0;
 let KZS=new Set(KZ);
@@ -4175,8 +4234,8 @@ const TITLE_SVG='<svg class="ttlS" viewBox="-18 -30 376 214" role="img" aria-lab
 // ---- 설정 메뉴 ----
 function openSettings(){if(S.phase==='ready')return;S.paused=1;const btn=(id,t,s)=>'<button type="button" class="mbtn" id="'+id+'" style="height:60px;font-size:17px;flex-direction:column;gap:2px">'+t+(s?'<small style="font-weight:500;font-size:11px;color:#9AA3B5">'+s+'</small>':'')+'</button>';
  const o=OPT(),sl=(id,l,v)=>'<label style="display:flex;align-items:center;gap:10px;font-size:14px;color:#C9CED8"><span style="width:84px">'+l+'</span><input type="range" id="'+id+'" min="0" max="100" value="'+Math.round(v*100)+'" style="flex:1;accent-color:#FFC83D"></label>',tg=(id,l,on)=>'<button type="button" class="mbtn" id="'+id+'" style="height:44px;font-size:14px;flex:1'+(on?';border-color:#FFC83D;color:#FFC83D':'')+'">'+l+(on?' ON':' OFF')+'</button>';
- openModal('<div class="k">SETTINGS</div><h2>설정</h2><div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;overflow:auto;flex:1">'+btn('sTips',ni('bulb','#FFE14D',18)+' 팁 모음','게임 설명 다시 보기')+'<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:#151922;border:1px solid #2A3040">'+sl('sVs',ni('speaker','#7DF9FF',16)+' 효과음',o.vs)+sl('sVm',ni('note','#7DF9FF',16)+' 배경음',o.vm)+'<div style="display:flex;gap:8px">'+tg('sVib',ni('vib','#7DF9FF',15)+' 진동',o.vib)+tg('sLite',ni('battery','#7DF9FF',15)+' 절전 연출',o.lite)+'</div></div>'+btn('sBug','버그 제보하기')+btn('sShop','유료 상품 구매')+btn('sRe','다시 시작하기')+btn('sHome','처음 화면으로')+((META.legacy||META.ep01Clear)?btn('sLearn','교육 시뮬레이터','10라운드 실전 연습'):'')+btn('sCred','크레딧','음악·효과음·음성 라이선스')+'</div><button type="button" class="cta" id="sClose">닫기</button>');
- $('sTips').onclick=()=>openTips(openSettings);$('sCred').onclick=()=>{openModal('<div class="k">CREDITS</div><h2>크레딧</h2><div class="epCred">'+esc((RADIO_ON?RADIO_CREDIT:'')+EP01_CREDITS)+'</div><button type="button" class="cta" id="cBack">돌아가기</button>');$('cBack').onclick=openSettings};
+ openModal('<div class="k">SETTINGS</div><h2>설정</h2><div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;overflow:auto;flex:1">'+btn('sTips',ni('bulb','#FFE14D',18)+' 팁 모음','게임 설명 다시 보기')+'<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:#151922;border:1px solid #2A3040">'+sl('sVs',ni('speaker','#7DF9FF',16)+' 효과음',o.vs)+sl('sVm',ni('note','#7DF9FF',16)+' 배경음',o.vm)+'<div style="display:flex;gap:8px">'+tg('sVib',ni('vib','#7DF9FF',15)+' 진동',o.vib)+tg('sLite',ni('battery','#7DF9FF',15)+' 절전 연출',o.lite)+'</div></div>'+SK.html()+btn('sBug','버그 제보하기')+btn('sShop','유료 상품 구매')+btn('sRe','다시 시작하기')+btn('sHome','처음 화면으로')+((META.legacy||META.ep01Clear)?btn('sLearn','교육 시뮬레이터','10라운드 실전 연습'):'')+btn('sCred','크레딧','음악·효과음·음성 라이선스')+'</div><button type="button" class="cta" id="sClose">닫기</button>');
+ SK.bind({ac,set:v=>{S.sound=v;try{$('soundBtn').textContent='소리 '+(v?'ON':'OFF')}catch(e){}if(!v)VOX.stop()}});$('sTips').onclick=()=>openTips(openSettings);$('sCred').onclick=()=>{openModal('<div class="k">CREDITS</div><h2>크레딧</h2><div class="epCred">'+esc((RADIO_ON?RADIO_CREDIT:'')+EP01_CREDITS)+'</div><button type="button" class="cta" id="cBack">돌아가기</button>');$('cBack').onclick=openSettings};
  $('sVs').oninput=ev=>{o.vs=ev.target.value/100;if(SFXG)SFXG.gain.value=o.vs;saveMeta()};$('sVs').onchange=()=>snd('coin');
  $('sVm').oninput=ev=>{o.vm=ev.target.value/100;if(BGMG)BGMG.gain.value=o.vm*.5;saveMeta()};
  $('sVib').onclick=()=>{o.vib=o.vib?0:1;saveMeta();vib(60);openSettings()};$('sLite').onclick=()=>{o.lite=o.lite?0:1;saveMeta();openSettings()};
@@ -4492,9 +4551,9 @@ assetBgm=function(m){ensureRetroAudio();const b=retroBuffers['bgm_'+m];if(!b)ret
  const s=AC.createBufferSource(),g=AC.createGain();s.buffer=b;s.loop=true;g.gain.setValueAtTime(0,AC.currentTime);g.gain.setTargetAtTime(.60,AC.currentTime,.18);s.connect(g).connect(BGMG);s.start();ABGM={m,s,g};return true};
 document.addEventListener('pointerdown',()=>{if(AC)ensureRetroAudio()},true);
 
-const WA=(()=>{const V=.0405*1.1885/* 전투 음악보다 7.7dB 아래, 마지막 +1.5dB 포함 */;let buf=null,q=null,ask=1;
- const load=()=>{if(ask)return;ask=1;const e=document.createElement('script');e.async=true;e.src='';e.onerror=()=>e.remove();e.onload=()=>{e.remove();try{const d=atob(window.__WA183);window.__WA183=null;const n=d.length/4,b=new AudioBuffer({length:n,numberOfChannels:2,sampleRate:48000}),L=b.getChannelData(0),R=b.getChannelData(1);for(let k=0,i=0;i<n;k+=4,i++){L[i]=((d.charCodeAt(k)|d.charCodeAt(k+1)<<8)<<16>>16)/32768;R[i]=((d.charCodeAt(k+2)|d.charCodeAt(k+3)<<8)<<16>>16)/32768}buf=b}catch(x){}};document.head.appendChild(e)};
- setTimeout(load,1200);
+const WA=(()=>{const V=.0405*1.1885/* 전투 음악보다 7.7dB 아래, 마지막 +1.5dB 포함 */;let buf=null,q=null,ask=0;
+ const load=()=>{if(ask||!SK.on)return;ask=1;const e=document.createElement('script');e.async=true;SK.src(e,'alarm183-D');e.onerror=()=>e.remove();e.onload=()=>{e.remove();try{const d=atob(window.__WA183);window.__WA183=null;const n=d.length/4,b=new AudioBuffer({length:n,numberOfChannels:2,sampleRate:48000}),L=b.getChannelData(0),R=b.getChannelData(1);for(let k=0,i=0;i<n;k+=4,i++){L[i]=((d.charCodeAt(k)|d.charCodeAt(k+1)<<8)<<16>>16)/32768;R[i]=((d.charCodeAt(k+2)|d.charCodeAt(k+3)<<8)<<16>>16)/32768}buf=b}catch(x){}};document.head.appendChild(e)};
+ SK.when(()=>setTimeout(load,1200));
  const end=cut=>{const o=q;q=null;if(!o)return;clearInterval(o.iv);if(cut&&o.s)try{o.g.gain.setTargetAtTime(0,AC.currentTime,.004);o.s.stop(AC.currentTime+.03)}catch(e){}};
  const quiet=()=>{if(ABGM){try{ABGM.s.stop()}catch(e){}ABGM=null}};
  const step=()=>{const o=q,n=performance.now(),dt=Math.min(.25,(n-o.n)/1000);o.n=n;
@@ -4515,7 +4574,7 @@ const RADIO=RADIO_ON?(()=>{
  const buf={},last={},log=[];let cur=null,wait=null,s0=null,ph='',inW=0,won=0,el=null;
  const note=(k,id,x)=>{log.push([Math.round(performance.now()),k,id,x||'']);if(log.length>200)log.shift()};
  const wav=b=>{const d=atob(b),u=new Uint8Array(d.length);for(let i=0;i<d.length;i++)u[i]=d.charCodeAt(i);const v=new DataView(u.buffer);let p=12,ch=2,sr=44100;for(;p+8<=u.length;){const id=d.substr(p,4),n=v.getUint32(p+4,true);if(id==='fmt '){ch=v.getUint16(p+10,true);sr=v.getUint32(p+12,true)}if(id==='data'){const f=Math.floor(Math.min(n,u.length-p-8)/2/ch),B=new AudioBuffer({length:f,numberOfChannels:ch,sampleRate:sr});for(let c=0;c<ch;c++){const o=B.getChannelData(c);for(let i=0;i<f;i++)o[i]=v.getInt16(p+8+(i*ch+c)*2,true)/32768}return B}p+=8+n+(n&1)}throw 0};
- const load=()=>{const e=document.createElement('script');e.async=true;e.src='';e.onerror=()=>e.remove();e.onload=()=>{e.remove();const R=window.__RADIO177;window.__RADIO177=null;for(const k in D)try{buf[k]=wav(R[k])}catch(x){}};document.head.appendChild(e)};
+ const load=()=>{const e=document.createElement('script');e.async=true;SK.src(e,'radio177');e.onerror=()=>e.remove();e.onload=()=>{e.remove();const R=window.__RADIO177;window.__RADIO177=null;for(const k in D)try{buf[k]=wav(R[k])}catch(x){}};document.head.appendChild(e)};
  const off=id=>window.CINE_ON||S.paused||document.hidden||S.phase==='ready'||S.phase==='over'||(S.phase==='win'&&id!=='win');
  const mute=()=>{const n=cur&&cur.n;if(!n)return;cur.n=null;try{n.g.gain.setTargetAtTime(0,AC.currentTime,.004);n.s.stop(AC.currentTime+.025)}catch(e){}};
  /* 자막: 소환 확률 줄의 가운데 빈 곳(고른 증강 표시 자리). 창이 떠 있으면 창 아래, 화면 맨 밑 */
@@ -4538,18 +4597,18 @@ const RADIO=RADIO_ON?(()=>{
   if(P==='wave'&&inW!==S.wave&&S.enemies.some(e=>!e.gob)){inW=S.wave;if(!S.boss)say('in')}
   if(ph==='wave'&&(P==='pause'||P==='break')&&S.hp>0&&S.wave<(isEP()&&window.EP?EP.max:MAXW))say('clr');
   if(P==='win'&&!won){won=1;say('win')}ph=P};
- setTimeout(load,1500);setInterval(()=>{try{step()}catch(e){}},50);
+ SK.when(()=>setTimeout(load,1500));setInterval(()=>{try{step()}catch(e){}},50);
  return{log,get cur(){return cur&&cur.id},get voice(){return !!(cur&&cur.n)},buf,say,D}})():null;
 
-const BGN=(()=>{const F={},LV=.392,st={};
- const load=n=>{if(!F[n]||st[n])return;const o=st[n]={s:'load',b:null,t:performance.now()},bad=()=>{if(o.s==='load')o.s='bad'};
-  const e=document.createElement('script');e.async=true;e.src='';e.onerror=()=>{e.remove();bad()};
+const BGN=(()=>{const F={5:['186-B',.959],6:['186-D',.634],7:['216-3',.994],8:['216-4',.807]},LV=.392,st={};
+ const load=n=>{if(!SK.on||!F[n]||st[n])return;const o=st[n]={s:'load',b:null,t:performance.now()},bad=()=>{if(o.s==='load')o.s='bad'};
+  const e=document.createElement('script');e.async=true;SK.src(e,'bgm'+F[n][0]);e.onerror=()=>{e.remove();bad()};
   e.onload=()=>{e.remove();try{const P=window.__BGN[n];delete window.__BGN[n];const b=new AudioBuffer({length:1440000,numberOfChannels:2,sampleRate:48000}),L=b.getChannelData(0),R=b.getChannelData(1);let i=0,q=0;
    const step=()=>{try{const d=atob(P[i]);P[i++]=null;for(let k=0;k<d.length;k+=4){L[q]=((d.charCodeAt(k)|d.charCodeAt(k+1)<<8)<<16>>16)/32768;R[q++]=((d.charCodeAt(k+2)|d.charCodeAt(k+3)<<8)<<16>>16)/32768}
     if(i<P.length)return setTimeout(step,0);if(q!==1440000)return bad();o.b=b;o.s='ok';o.ms=Math.round(performance.now()-o.t)}catch(x){bad()}};step()}catch(x){bad()}};
   document.head.appendChild(e);setTimeout(bad,15000)};
  setInterval(()=>{if(!S.sound||OPT().vm<=0)return;load(S.phase==='ready'?META.stage:STAGE)},400);
- return{st,load,of:m=>{if(m!=='calm'||!isEP()||!F[STAGE])return null;load(STAGE);const o=st[STAGE];return o.s==='bad'?null:{k:'calm'+STAGE,b:o.b,v:F[STAGE][1]*LV}}}})();
+ return{st,load,of:m=>{if(!SK.on||m!=='calm'||!isEP()||!F[STAGE])return null;load(STAGE);const o=st[STAGE];return o.s==='bad'?null:{k:'calm'+STAGE,b:o.b,v:F[STAGE][1]*LV}}}})();
 {const prev=assetBgm;assetBgm=function(m){const f=BGN.of(m);if(!f)return prev(m);if(ABGM&&ABGM.m===f.k)return true;
  if(ABGM){try{if(ABGM.g){ABGM.g.gain.setTargetAtTime(0,AC.currentTime,.10);ABGM.s.stop(AC.currentTime+.45)}else ABGM.s.stop()}catch(e){}ABGM=null}
  if(!f.b)return true;ambCut();const s=AC.createBufferSource(),g=AC.createGain();s.buffer=f.b;s.loop=true;g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(f.v,AC.currentTime+.02);s.connect(g).connect(BGMG);s.start();ABGM={m:f.k,s,g};return true}}
@@ -5217,14 +5276,14 @@ snd=function(k,t){
 const c212PrevAc=ac;ac=function(){const r=c212PrevAc();try{if(r&&SFXG)c26Setup()}catch(e){}return r};
 
 const N9=(()=>{
- const lab=/[?&]sfxlab=1(&|$)/.test(location.search),Q={on:false,tap:null};
+ const lab=/[?&]sfxlab=1(&|$)/.test(location.search),Q={on:!/[?&]sfx=old(&|$)/.test(location.search),tap:null};
  /* 소리: [묶음, 음량, 같은 소리 최소 간격 ms] */
  const K={rail:['shot',.62,90],plasma:['shot',.55,110],missile:['shot',.62,140],armour:['hit',.62,90],shield:['hit',.7,110],arc:['hit',.62,90],hull:['boom',.72,170],reactor:['boom',1.25,300],chain:['boom',.85,900]};
  /* 묶음: 동시 개수, 묶음 안 최소 간격 ms, 우선순위, 줄여 끄는 시간상수 초 */
  const G={shot:{cap:3,any:45,pr:1,off:.014},hit:{cap:3,any:50,pr:2,off:.012},boom:{cap:2,any:90,pr:4,off:.04}},ALL=7;
  const RAIL=new Set([1,29,37,38]),MISS=new Set([11,23,46,55,66]),BEAM=new Set([20,28,47,56]),NONE=new Set([32]);/* TW.oid */
  const buf={},last={},cb={n:0,t:-1e9,w:-1};let pr=null,flip=0;
- function boot(){if(pr||!AC)return pr;const a=AC;return pr=new Promise((ok,no)=>{if(window.__N9)return ok();const s=document.createElement('script');s.async=true;s.src='';s.onload=()=>{s.remove();ok()};s.onerror=()=>{s.remove();no()};document.head.appendChild(s)}).then(()=>Promise.all(Object.keys(K).map(k=>a.decodeAudioData(Uint8Array.from(atob(window.__N9[k]),c=>c.charCodeAt(0)).buffer).then(b=>{buf[k]=b})))).then(()=>{window.__N9=null;Q.ok=true}).catch(()=>{Q.bad=true})}
+ function boot(){if(!SK.on||pr||!AC)return pr;const a=AC;return pr=new Promise((ok,no)=>{if(window.__N9)return ok();const s=document.createElement('script');s.async=true;SK.src(s,'sfx9-184');s.onload=()=>{s.remove();ok()};s.onerror=()=>{s.remove();no()};document.head.appendChild(s)}).then(()=>Promise.all(Object.keys(K).map(k=>a.decodeAudioData(Uint8Array.from(atob(window.__N9[k]),c=>c.charCodeAt(0)).buffer).then(b=>{buf[k]=b})))).then(()=>{window.__N9=null;Q.ok=true}).catch(()=>{Q.bad=true})}
  const ready=()=>{if(!Q.on||!AC)return false;if(!Q.ok)boot();return !!Q.ok};
  const cut=(v,why)=>{const t=AC.currentTime,o=G[v.n9].off;try{v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,o);v.s.stop(t+o*5)}catch(e){}c26Voices.delete(v);Q.tap&&Q.tap('줄임',v.key,why)};
  const mine=()=>[...c26Voices].filter(v=>v.n9);
@@ -5484,8 +5543,8 @@ for(let j=0;j<3;j++){let u=d-j*.15;if(u<0||u>1.1)continue;g.save();g.translate(c
 for(let i=0;i<(mega?120:62);i++){let u=d-rnd(i)*.16;if(u<0)continue;let a=rnd(i+18)*TAU,v=50+196*rnd(i+25),r=v*(1-Math.exp(-u*3)),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.89+(mega?0:75*u*u);g.save();g.globalAlpha*=cl(1.42-u*.95);let s=.28+rnd(i+76)*.72;if(mega){let l=s*(2+6*Math.abs(Math.sin(10*u+i)));line(x,y,x-Math.cos(a)*11,y-Math.sin(a)*11,'#88b8ff94',.95);line(x-l,y,x+l,y,'#ceeaff',.9);line(x,y-l*1.25,x,y+l*1.25,'#fff',1);if(i%5===0)light(x,y,11,11,'#448dff',.78)}else if(i%3===0){ingot(x,y,s,a+u*4.75,.3+.7*Math.abs(Math.cos(u*7+i)))}else line(x,y,x-10*Math.cos(a),y-10*Math.sin(a),'#ffe883',1.6);g.restore()}
 if(mega){for(let j=-3;j<=3;j++)fleet(cx+j*w*.121,-83+Math.abs(j)*8,d,j)}
 g.restore()}
- function boot(){if(pr||!AC)return;const a=AC;pr=new Promise((ok,no)=>{const s=document.createElement('script');s.async=true;s.src='';s.onload=()=>{s.remove();ok()};s.onerror=()=>{s.remove();no()};document.head.appendChild(s)}).then(()=>Promise.all([1,2].map(r=>a.decodeAudioData(Uint8Array.from(atob(window.__JP4[r]),c=>c.charCodeAt(0)).buffer).then(b=>{buf[r]=b})))).then(()=>{window.__JP4=null}).catch(()=>{bad=true})}
-
+ function boot(){if(!SK.on||pr||!AC)return;const a=AC;pr=new Promise((ok,no)=>{const s=document.createElement('script');s.async=true;SK.src(s,'jp4-177');s.onload=()=>{s.remove();ok()};s.onerror=()=>{s.remove();no()};document.head.appendChild(s)}).then(()=>Promise.all([1,2].map(r=>a.decodeAudioData(Uint8Array.from(atob(window.__JP4[r]),c=>c.charCodeAt(0)).buffer).then(b=>{buf[r]=b})))).then(()=>{window.__JP4=null}).catch(()=>{bad=true})}
+ setTimeout(()=>{const t=setInterval(()=>{if(AC&&SK.on){boot();clearInterval(t)}},500)},0);
  function hush(f){for(const v of live){try{const t=AC.currentTime;v.g.gain.setTargetAtTime(0,t,f||.004);v.s.stop(t+(f||.004)*6)}catch(e){}}live=[]}
  function play(i){try{const s=AC.createBufferSource(),v=AC.createGain();s.buffer=buf[rank];s.connect(v).connect(SFXG);const o={s,g:v};live.push(o);s.onended=()=>{live=live.filter(x=>x!==o)};s.start(0,...CUT[i]);JP4.tap&&JP4.tap('소리',i)}catch(e){}}
  const gone=()=>!box||$('sm')!==box||$('modal').style.display==='none';
@@ -6735,11 +6794,11 @@ const CN=(()=>{let root=null,v=null,msg=null,spin=null,gen=0,idx=0,list=[],done=
  function show(t,bs){msg.innerHTML='<b>'+t+'</b><div>'+bs.map((b,i)=>'<button type="button" data-i="'+i+'">'+b[0]+'</button>').join('')+'</div>';msg.classList.add('on');msg.querySelectorAll('button').forEach(b=>b.onclick=e=>{e.stopPropagation();bs[+b.dataset.i][1]()})}
  function hide(){msg.classList.remove('on');msg.innerHTML=''}
  function play(){const g=gen;const p=v.play();btns();if(p&&p.then)p.then(()=>{if(g===gen)lock=false},()=>{if(g!==gen)return;if(v.error)return bad();lock=false;spin.classList.remove('on');show('재생이 멈췄어요',[['재생',()=>{hide();play()}],['소리 끄고 재생',()=>{hide();muted=true;v.muted=true;play()}],['다음 장면',()=>{hide();last=0;lock=false;adv(1)}]])})}
- let pre=null,wd=0;const preload=i=>{const n=list[i],u=n&&(typeof n==='object'?(n.mode==='embedded'?n.clip:''):EP1_CLIP(n));if(!pre){pre=document.createElement('video');pre.preload='metadata';pre.muted=true}if(u)pre.src=u;else{pre.removeAttribute('src');try{pre.load()}catch(e){}}};
+ let pre=null,wd=0;const preload=i=>{const n=list[i],u=n&&(typeof n==='object'?(n.mode==='embedded'?n.clip:''):EP1_CLIP(n));if(!pre){pre=document.createElement('video');pre.preload='metadata';pre.muted=true}if(u){pre.src=u;SK.pre(u)}else{pre.removeAttribute('src');try{pre.load()}catch(e){}}};
  function bad(){clearTimeout(wd);capOff();try{v.pause()}catch(e){}const o=list[idx];if(o&&o.poster){const C=root.querySelector('.ecCard');v.style.visibility='hidden';C.className='ecCard on sep';C.innerHTML='<img src="'+o.poster+'" alt=""><div class="sb">'+esc(o.outline||'')+'</div>'}lock=false;spin.classList.remove('on');show('영상을 불러오지 못했어요',[['다시 시도',()=>{hide();load(idx)}],['다음 장면',()=>{hide();last=0;lock=false;adv(1)}]])}
  function load(i){capOff();const g=++gen,it=list[i],o=typeof it==='object'?it:null;lock=true;hide();try{v.pause()}catch(e){}v.onended=v.onerror=null;SC.end();v.style.visibility=o&&o.mode!=='embedded'?'hidden':'visible';
   if(o)SC.start(root,o,v,muted,()=>{if(g===gen)adv(1)});if(o&&o.mode!=='embedded'){v.removeAttribute('src');spin.classList.remove('on');btns();setTimeout(()=>{if(g===gen)lock=false},300);return}
-  v.onerror=()=>{if(g===gen&&v.getAttribute('src'))bad()};v.onended=()=>{if(g===gen)adv(1)};v.muted=muted;/* 1화 포스터는 영상 첫 화면이 나오기 전까지만 */if(o)v.removeAttribute('poster');else v.poster=EP1_POSTER(it);v.src=o?o.clip:EP1_CLIP(it);capOn(o?o.id:it);clearTimeout(wd);wd=setTimeout(()=>{if(g===gen&&active&&v.readyState<2)bad()},15000);preload(i+1);try{v.currentTime=0}catch(e){}play();setTimeout(()=>{if(g===gen)lock=false},300)}
+  v.onerror=()=>{if(g===gen&&v.getAttribute('src'))bad()};v.onended=()=>{if(g===gen)adv(1)};v.muted=muted;/* 1화 포스터는 영상 첫 화면이 나오기 전까지만 */if(o)v.removeAttribute('poster');else v.poster=EP1_POSTER(it);v.src=o?o.clip:EP1_CLIP(it);capOn(o?o.id:it);clearTimeout(wd);wd=setTimeout(()=>{if(g===gen&&active&&v.readyState<2)bad()},15000);preload(i+1);try{v.currentTime=0}catch(e){}SK.hold(v,()=>{if(g===gen&&active)play()});setTimeout(()=>{if(g===gen)lock=false},300)}
  function adv(fromEnd){const t=performance.now();if(!active||lock||t-last<250)return;last=t;idx++;if(idx>=list.length)return finish();load(idx)}
  function dispose(){gen++;if(keep!==null){muted=keep;keep=null}clearTimeout(wd);capOff();if(pre){pre.removeAttribute('src');try{pre.load()}catch(e){}}active=false;lock=false;SC.end();if(v){v.onerror=null;v.style.visibility='visible';try{v.pause()}catch(e){}v.onended=null;v.removeAttribute('poster');v.removeAttribute('src');try{v.load()}catch(e){}}if(root){root.classList.remove('on','hint');hide();spin.classList.remove('on')}window.CINE_ON=0;try{if(AC&&AC.state==='suspended')AC.resume()}catch(e){}}
  function finish(){dispose();const d=done;done=null;d&&d()}
@@ -6791,7 +6850,7 @@ Object.assign(VO,{AUG_FIRST:{t:'증강 선택',s:'오빗 시스템 가동. 증�
 const VO_READY={};
 /* 한 번에 한 목소리만. play(이름) · upgrade() 강화 성공 · augOpen() 증강 화면이 열린 직후 · augPick() 카드를 누른 순간 */
 const VOX=(()=>{const UP='UPGRADE_SUCCESS',AF='AUG_FIRST',keep={},bad={};let a=null,cur='',live=false,dk=false,hu=false,no=0,tm=0,s0=null,p0=0,alt='';
- const src=id=>VO_READY[id]||(VO[id]&&!VO[id].nv?'':''),vol=()=>Math.max(0,Math.min(1,OPT().vs*1.15));
+ const src=id=>VO_READY[id]||(VO[id]&&!VO[id].nv?(SK.on&&SK.vo[id]||''):''),vol=()=>Math.max(0,Math.min(1,OPT().vs*1.15));
  const lvl=()=>OPT().vm*.5*(dk?.3:1);
  const duck=on=>{if(dk===on)return;dk=on;try{if(!BGMG||hu)return;const g=BGMG.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(lvl(),t+.25)}catch(e){}};
  const off=()=>!S.sound||window.CINE_ON||document.hidden||S.phase==='ready'||S.phase==='over'||S.phase==='win'||vol()<=0;
@@ -7733,7 +7792,7 @@ mzBot:()=>{if(STAGE!==4)return;const WL=[];[[2,0,7],[4,1,8],[6,0,7],[8,1,8],[10,
 try{if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)&&!/claude\.ai|claudeusercontent/.test(location.host))navigator.serviceWorker.register('sw.js')}catch(e){}
 </script><script>
 /* 게임 데이터를 나눠 받은 뒤 시작. 실패하면 3번까지 다시 받고, 그래도 안 되면 버튼을 보여 줌 */
-(function(){var P=[["assets/pack/g00-c5ab5a37d0.js", 660038], ["assets/pack/g01-e6fee66442.js", 884506], ["assets/pack/g02-7da24c16e3.js", 885561], ["assets/pack/g03-23a3e23b0d.js", 691608], ["assets/pack/g04-70fba953fc.js", 620287], ["assets/pack/g05-2775603dea.js", 876147], ["assets/pack/g06-9b37db54e9.js", 768591]],Q=[],V='2.54',done=0,all=P.reduce(function(a,p){return a+p[1]},0),ready=false,intro=false,on=false,fail=false,t0=Date.now();
+(function(){var P=[["assets/pack/g00-c5ab5a37d0.js", 660038], ["assets/pack/g01-e6fee66442.js", 884506], ["assets/pack/g02-7da24c16e3.js", 885561], ["assets/pack/g03-23a3e23b0d.js", 691608], ["assets/pack/g04-70fba953fc.js", 620287], ["assets/pack/g05-2775603dea.js", 876147], ["assets/pack/g06-9b37db54e9.js", 768591]],Q=[["snd:s00-bda207c294", 883625], ["snd:s01-8121a48fdc", 875883], ["snd:s02-f7584d4034", 869943], ["snd:s03-2f5da4883c", 895452], ["snd:s04-d500fd11fb", 892068], ["snd:s05-3ce0cbcf7d", 573590]],V='2.54',done=0,all=P.reduce(function(a,p){return a+p[1]},0),ready=false,intro=false,on=false,fail=false,t0=Date.now();
 var st=document.createElement('style');st.textContent='#ldg{position:fixed;inset:0;z-index:2147483000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#04080c;color:#E6EEF1;font:500 16px/1.5 Pretendard,system-ui,sans-serif;text-align:center;word-break:keep-all}#ldg.on{display:flex}#ldg .b{width:min(240px,70vw);height:3px;background:rgba(116,239,247,.2)}#ldg .b i{display:block;height:100%;width:0;background:#74EFF7;transition:width .25s}#ldg button{display:none;min-height:46px;padding:0 26px;border:1px solid #74EFF7;border-radius:4px;background:rgba(18,46,54,.85);color:#F0F4F6;font:600 16px/1 inherit}#ldg.er button{display:block}#ldg.er .b{display:none}#ldg small{color:#8FA0A6;font-size:13px;overflow-wrap:anywhere;max-width:320px}';document.head.appendChild(st);
 var d=document.createElement('div');d.id='ldg';d.setAttribute('role','status');d.innerHTML='<span></span><div class="b"><i></i></div><small></small><button type="button">다시 시도</button>';document.body.appendChild(d);
 var q=function(x){return d.querySelector(x)};
@@ -7743,12 +7802,12 @@ q('button').onclick=function(){location.reload()};
 function start(){if(on||!ready||!intro)return;on=true;
  var er=function(e){if(!window.__starUp)bad('게임을 시작하지 못했어요',(e&&e.message)||'')};addEventListener('error',er);
  var m=document.getElementById('starMain'),x=document.createElement('script');x.textContent=m.textContent;m.remove();document.body.appendChild(x);setTimeout(function(){window.__starUp=1;removeEventListener('error',er)},1500);if(!fail)d.className=''}
-function get(p,n){return new Promise(function(ok,no){var x=document.createElement('script');x.async=true;x.src=p[0];var tm=setTimeout(function(){x.onerror()},45000);x.onload=function(){clearTimeout(tm);done+=p[1];paint();x.remove();ok()};x.onerror=function(){clearTimeout(tm);x.onload=x.onerror=null;x.remove();n<3?setTimeout(function(){get(p,n+1).then(ok,no)},600*n):no(p[0])};document.head.appendChild(x)})}
+function get(p,n){return new Promise(function(ok,no){var x=document.createElement('script');x.async=true;p[0].slice(0,4)==='snd:'?SK.src(x,p[0].slice(4)):x.src=p[0];var tm=setTimeout(function(){x.onerror()},45000);x.onload=function(){clearTimeout(tm);done+=p[1];paint();x.remove();ok()};x.onerror=function(){clearTimeout(tm);x.onload=x.onerror=null;x.remove();n<3?setTimeout(function(){get(p,n+1).then(ok,no)},600*n):no(p[0])};document.head.appendChild(x)})}
 /* 소리: 게임을 먼저 띄우고 뒤에서 받음 */
 var sr,sp=new Promise(function(r){sr=r});window.__snd=function(v){return v[0]!=='~'?Promise.resolve(v):sp.then(function(){var d=(window.__N||[])[+v.slice(1)];if(!d)throw 0;return d})};
 function sounds(){var i=0,go=function(){var p=Q[i++];return p?get([p[0],0],1).then(go,go):null};Promise.all([go(),go()]).then(sr)}
 var i=0,run=function(){var p=P[i++];return p?get(p,1).then(run):null};
-Promise.all([run(),run(),run(),run(),run(),run()]).then(function(){ready=true;start();sounds()},function(f){intro=true;bad('게임 파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',f)});
+Promise.all([run(),run(),run(),run(),run(),run()]).then(function(){ready=true;start();SK.when(sounds)},function(f){intro=true;bad('게임 파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',f)});
 var go=function(){if(intro)return;intro=true;paint();start()},p=window.__studioIntro;if(p&&p.then){p.then(go,go);setTimeout(go,4200)}else go()})();
 </script>
 </body>
