@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<title>말씀콩 목소리 확인</title>
+<style>
+:root{--bg:#fbf6ea;--ink:#33291d;--sub:#6b5d4a;--card:#fff;--line:#d9cdb6;--on:#2f6b46;--onInk:#fff;--bad:#a3341f}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1914;--ink:#f4ecdc;--sub:#c3b69f;--card:#2a251e;--line:#574c3c;--on:#8fd0a5;--onInk:#14261a;--bad:#ffae9c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:640px;margin:0 auto;padding:14px 14px 28px}
+h1{font-size:20px;margin:0 0 6px}h2{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 6px}.s{color:var(--sub);font-size:14px}
+ol{margin:0 0 10px;padding-left:22px;font-size:14px;color:var(--sub)}ol b{color:var(--ink)}
+.bar{position:sticky;top:0;background:var(--bg);padding:8px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;z-index:1}
+button{font:inherit;font-weight:700;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:4px}
+button[aria-pressed=true],button.on{background:var(--on);border-color:var(--on);color:var(--onInk)}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.v{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:0 0 8px}
+.v b{display:block}.v .b{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:8px}
+#st{min-height:24px;font-weight:700;margin:4px 0}#st.bad{color:var(--bad)}
+details summary{min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>말씀콩 목소리 확인</h1>
+<p id="info" class="s"></p>
+<div class="bar"><button id="slow" aria-pressed="false">느리게</button><button id="norm" aria-pressed="true">보통</button><button id="stop">멈추기</button></div>
+<p id="st" role="status">단추를 누르면 소리가 나요.</p>
+<section id="ko"></section>
+<section id="en"></section>
+<h2>한 번 더 확인할 것</h2>
+<p class="s">비행기 모드를 켜고 다시 눌러 보세요. 그래도 들리면 인터넷 없이 읽는 목소리예요.</p>
+</main>
+<script>
+(()=>{'use strict';
+const TXT={ko:[['성경','태초에 하나님이 천지를 창조하시니라','창세기 1:1'],['이야기','옛날에는 온 세상 사람들이 같은 말을 썼어요.',''],['놀이','똑똑! 우리 함께 기뻐해요!','']],
+ en:[['영어 1','Hello! Let us read a story together.',''],['영어 2','Good night. Sleep well.','']]};
+const S=window.speechSynthesis,$=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+let rate=1,cur=null,all=[],no=0,sig=null;
+const lang=v=>String(v.lang||'').replace('_','-').toLowerCase(),say=(t,b)=>{$('st').textContent=t;$('st').className=b?'bad':''};
+/* 기기 음색이라고 표시된 것만. 표시가 없거나 온라인이면 목록에도 넣지 않고 읽지도 않음 */
+const ok=v=>v&&v.localService===true;
+function info(){$('info').textContent='기기 음색 '+all.length+'개 · 뺀 온라인 음색 '+no+'개 · 인터넷 '+(navigator.onLine?'연결됨':'끊김')}
+function off(){if(cur){cur.b.classList.remove('on');cur=null}}
+function play(v,t,b){if(!S)return;off();S.cancel();const now=S.getVoices().find(q=>q.voiceURI===v.voiceURI&&q.name===v.name&&q.lang===v.lang);
+ if(!ok(now)){say('이 목소리를 지금 쓸 수 없어요.',1);return}
+ const u=new SpeechSynthesisUtterance(t[1]),me=cur={b,u},t0=performance.now(),sec=()=>((performance.now()-t0)/1000).toFixed(1)+'초';
+ u.voice=now;u.lang=now.lang.replace('_','-');u.rate=rate;b.classList.add('on');say('읽는 중: '+v.name);
+ let began=0;u.onstart=()=>{began=1};
+ u.onend=()=>{if(cur!==me)return;off();say((began?'다 읽었어요 ':'소리 없이 끝났어요 ')+'('+sec()+', '+(rate<1?'느리게':'보통')+', 인터넷 '+(navigator.onLine?'연결됨':'끊김')+')',!began)};
+ u.onerror=e=>{if(cur!==me)return;off();say('읽지 못했어요 ('+(e.error||'이유 모름')+')',1)};
+ S.speak(u);setTimeout(()=>{if(cur===me&&!began)say('아직 소리가 시작되지 않았어요.',1)},4000)}
+function draw(){const raw=S?S.getVoices():[],k=JSON.stringify(raw.map(v=>[v.voiceURI,v.lang,v.localService]));if(k===sig)return;sig=k;S&&S.cancel();off();
+ const mine=raw.filter(v=>/^(ko|en)\b/.test(lang(v)));all=mine.filter(ok);no=mine.length-all.length;info();
+ for(const g of['ko','en']){const box=$(g),L=all.filter(v=>lang(v).startsWith(g));box.textContent='';box.append(el('h2',(g==='ko'?'한국어':'영어')+' 목소리 '+L.length+'개'));
+  const ol=el('ol');for(const t of TXT[g]){const li=el('li');li.append(el('b',t[0]+': '),t[1]+(t[2]?' ('+t[2]+')':''));ol.append(li)}box.append(ol);
+  if(!L.length){box.append(el('p',S?'이 기기에서 쓸 수 있는 '+(g==='ko'?'한국어':'영어')+' 목소리가 없어요.':'이 브라우저는 읽어 주기를 할 수 없어요.','v'));continue}
+  const card=v=>{const d=el('div',null,'v'),r=el('div',null,'b');d.append(el('b',v.name),el('span',v.lang+' · 기기 음색: 예'+(v.default?' · 기본':''),'s'));for(const t of TXT[g]){const b=el('button',t[0]);b.setAttribute('aria-label',v.name+' '+t[0]+' 듣기');b.onclick=()=>play(v,t,b);r.append(b)}d.append(r);return d};
+  L.slice(0,3).forEach(v=>box.append(card(v)));if(L.length>3){const m=el('details');m.append(el('summary','나머지 '+(L.length-3)+'개 보기'));L.slice(3).forEach(v=>m.append(card(v)));box.append(m)}}}
+const sp=r=>{rate=r;$('slow').setAttribute('aria-pressed',r<1);$('norm').setAttribute('aria-pressed',r===1)};
+$('slow').onclick=()=>sp(.75);$('norm').onclick=()=>sp(1);$('stop').onclick=()=>{off();S&&S.cancel();say('멈췄어요.')};
+addEventListener('online',info);addEventListener('offline',info);addEventListener('pagehide',()=>S&&S.cancel());document.addEventListener('visibilitychange',()=>{if(document.hidden&&S){off();S.cancel()}});
+draw();if(S){if(S.addEventListener)S.addEventListener('voiceschanged',draw);else S.onvoiceschanged=draw;let n=0;const t=setInterval(()=>{draw();if(++n>20)clearInterval(t)},500)}
+})();
+</script>
+</body>
+</html>
